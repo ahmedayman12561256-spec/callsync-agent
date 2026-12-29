@@ -10,6 +10,7 @@ import android.os.Build
 import android.os.Bundle
 import android.view.View
 import android.widget.CheckBox
+import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
@@ -21,20 +22,32 @@ import com.google.android.material.card.MaterialCardView
 import com.google.android.material.textfield.TextInputEditText
 import java.util.concurrent.Executors
 
+/**
+ * Unified entry screen for CallSync Local Wi-Fi / Hotspot Edition (no external server).
+ * Lets the user choose either Admin (receiver/viewer) or Agent (consented sender).
+ */
 class MainActivity : AppCompatActivity() {
 
     private lateinit var prefs: ConsentPrefs
+    private lateinit var discovery: NsdDiscoveryHelper
     private val executor = Executors.newSingleThreadExecutor()
 
+    private lateinit var panelRolePicker: LinearLayout
+    private lateinit var cardPickAdmin: MaterialCardView
+    private lateinit var cardPickAgent: MaterialCardView
+
     private lateinit var cardPairing: MaterialCardView
-    private lateinit var cardStatus: MaterialCardView
+    private lateinit var textDiscoveryStatus: TextView
+    private lateinit var btnRescan: MaterialButton
     private lateinit var inputServerUrl: TextInputEditText
     private lateinit var inputPairingCode: TextInputEditText
     private lateinit var inputDeviceName: TextInputEditText
     private lateinit var checkboxConsent: CheckBox
     private lateinit var textPairingError: TextView
     private lateinit var btnPair: MaterialButton
+    private lateinit var btnBackRoles: MaterialButton
 
+    private lateinit var cardStatus: MaterialCardView
     private lateinit var textStatusBadge: TextView
     private lateinit var textDeviceName: TextView
     private lateinit var textServerInfo: TextView
@@ -42,6 +55,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnSyncNow: MaterialButton
     private lateinit var btnTogglePause: MaterialButton
     private lateinit var btnUnlink: MaterialButton
+
+    private var showingAgentSetup = false
 
     private val statusReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -68,12 +83,31 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
         prefs = ConsentPrefs(this)
+        discovery = NsdDiscoveryHelper(
+            context = this,
+            onHostFound = { host ->
+                textDiscoveryStatus.text = "تم العثور على جهاز المشرف: ${host.serviceName} (${host.hostIp}:${host.port})"
+                if (inputServerUrl.text.isNullOrBlank()) {
+                    inputServerUrl.setText("${host.hostIp}:${host.port}")
+                }
+            },
+            onStatus = { message ->
+                textDiscoveryStatus.text = message
+            }
+        )
+
         bindViews()
         wireActions()
-        renderState()
+
+        // Route directly based on saved role so returning users skip setup.
+        if (prefs.role == ConsentPrefs.ROLE_ADMIN && !prefs.isPaired) {
+            openAdminScreen()
+            return
+        }
         if (prefs.isPaired) {
             CallSyncService.start(this)
         }
+        renderState()
     }
 
     override fun onStart() {
@@ -81,28 +115,40 @@ class MainActivity : AppCompatActivity() {
         val filter = IntentFilter(CallSyncService.ACTION_STATUS_UPDATED)
         ContextCompat.registerReceiver(this, statusReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
         renderState()
+        if (showingAgentSetup && !prefs.isPaired) {
+            discovery.start()
+        }
     }
 
     override fun onStop() {
+        discovery.stop()
         unregisterReceiver(statusReceiver)
         super.onStop()
     }
 
     override fun onDestroy() {
+        discovery.stop()
         executor.shutdown()
         super.onDestroy()
     }
 
     private fun bindViews() {
+        panelRolePicker = findViewById(R.id.panelRolePicker)
+        cardPickAdmin = findViewById(R.id.cardPickAdmin)
+        cardPickAgent = findViewById(R.id.cardPickAgent)
+
         cardPairing = findViewById(R.id.cardPairing)
-        cardStatus = findViewById(R.id.cardStatus)
+        textDiscoveryStatus = findViewById(R.id.textDiscoveryStatus)
+        btnRescan = findViewById(R.id.btnRescan)
         inputServerUrl = findViewById(R.id.inputServerUrl)
         inputPairingCode = findViewById(R.id.inputPairingCode)
         inputDeviceName = findViewById(R.id.inputDeviceName)
         checkboxConsent = findViewById(R.id.checkboxConsent)
         textPairingError = findViewById(R.id.textPairingError)
         btnPair = findViewById(R.id.btnPair)
+        btnBackRoles = findViewById(R.id.btnBackRoles)
 
+        cardStatus = findViewById(R.id.cardStatus)
         textStatusBadge = findViewById(R.id.textStatusBadge)
         textDeviceName = findViewById(R.id.textDeviceName)
         textServerInfo = findViewById(R.id.textServerInfo)
@@ -111,25 +157,56 @@ class MainActivity : AppCompatActivity() {
         btnTogglePause = findViewById(R.id.btnTogglePause)
         btnUnlink = findViewById(R.id.btnUnlink)
 
-        inputServerUrl.setText(prefs.serverUrl)
         inputDeviceName.setText("${Build.MANUFACTURER} ${Build.MODEL}")
+        if (prefs.serverUrl.isNotBlank()) {
+            inputServerUrl.setText(prefs.serverUrl.removePrefix("http://"))
+        }
     }
 
     private fun wireActions() {
+        cardPickAdmin.setOnClickListener {
+            prefs.role = ConsentPrefs.ROLE_ADMIN
+            openAdminScreen()
+        }
+
+        cardPickAgent.setOnClickListener {
+            showingAgentSetup = true
+            textPairingError.visibility = View.GONE
+            renderState()
+            discovery.start()
+        }
+
+        btnBackRoles.setOnClickListener {
+            showingAgentSetup = false
+            discovery.stop()
+            renderState()
+        }
+
+        btnRescan.setOnClickListener {
+            inputServerUrl.setText("")
+            discovery.start()
+        }
+
         btnPair.setOnClickListener {
             textPairingError.visibility = View.GONE
             if (!checkboxConsent.isChecked) {
                 showPairingError("يرجى الموافقة الصريحة على الشروط أولاً.")
                 return@setOnClickListener
             }
-            val server = inputServerUrl.text?.toString()?.trim().orEmpty()
-            val code = inputPairingCode.text?.toString()?.trim().orEmpty()
-            if (server.isBlank() || (!server.startsWith("https://") && !server.startsWith("http://"))) {
-                showPairingError("أدخل رابط خادم صالح يبدأ بـ https:// أو http://.")
+            val code = inputPairingCode.text?.toString()?.filter { it.isDigit() }.orEmpty()
+            if (code.length != 6) {
+                showPairingError("أدخل رمز الإقران المكوّن من 6 أرقام الظاهر في جهاز المشرف.")
                 return@setOnClickListener
             }
-            if (code.length < 4) {
-                showPairingError("أدخل رمز الإقران المؤقت الظاهر في لوحة التحكم.")
+            val hostRaw = inputServerUrl.text?.toString()?.trim().orEmpty()
+            if (hostRaw.isBlank()) {
+                showPairingError("انتظر العثور التلقائي على جهاز المشرف أو أدخل عنوانه الظاهر (مثال: 192.168.43.1:8765).")
+                return@setOnClickListener
+            }
+            try {
+                ApiClient.normalizeLanUrl(hostRaw)
+            } catch (ex: Exception) {
+                showPairingError(ex.message ?: "عنوان جهاز المشرف غير صالح.")
                 return@setOnClickListener
             }
             requestRequiredPermissionsOrPair()
@@ -148,11 +225,16 @@ class MainActivity : AppCompatActivity() {
         btnUnlink.setOnClickListener {
             AlertDialog.Builder(this)
                 .setTitle("إلغاء ربط الجهاز")
-                .setMessage("هل تريد إيقاف المزامنة وإلغاء ربط هذا الجهاز بالخادم نهائياً؟")
+                .setMessage("هل تريد إيقاف المزامنة وإلغاء ربط هذا الجهاز بجهاز المشرف؟")
                 .setPositiveButton("نعم، إلغاء الربط") { _, _ -> performUnlink() }
                 .setNegativeButton("تراجع", null)
                 .show()
         }
+    }
+
+    private fun openAdminScreen() {
+        startActivity(Intent(this, AdminActivity::class.java))
+        finish()
     }
 
     private fun isGranted(permission: String): Boolean =
@@ -180,24 +262,27 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun performPairing() {
-        val server = inputServerUrl.text?.toString()?.trim().orEmpty()
-        val code = inputPairingCode.text?.toString()?.trim().orEmpty()
+        val hostRaw = inputServerUrl.text?.toString()?.trim().orEmpty()
+        val code = inputPairingCode.text?.toString()?.filter { it.isDigit() }.orEmpty()
         val name = inputDeviceName.text?.toString()?.trim().orEmpty()
             .ifBlank { "${Build.MANUFACTURER} ${Build.MODEL}" }
 
         btnPair.isEnabled = false
         executor.execute {
             try {
+                val hostUrl = ApiClient.normalizeLanUrl(hostRaw)
                 val res = ApiClient.pairDevice(
-                    serverUrl = server,
+                    hostUrl = hostUrl,
                     pairingCode = code,
                     deviceName = name,
                     deviceModel = "${Build.MANUFACTURER} ${Build.MODEL}",
                     androidVersion = "Android ${Build.VERSION.RELEASE}"
                 )
-                prefs.savePairing(server, res.deviceId, res.deviceName, res.deviceToken)
+                prefs.savePairing(hostUrl, res.deviceId, res.deviceName, res.deviceToken)
                 runOnUiThread {
                     btnPair.isEnabled = true
+                    discovery.stop()
+                    showingAgentSetup = false
                     CallSyncService.start(this)
                     renderState()
                     Toast.makeText(this, "تم ربط الجهاز بنجاح", Toast.LENGTH_SHORT).show()
@@ -205,20 +290,21 @@ class MainActivity : AppCompatActivity() {
             } catch (ex: Exception) {
                 runOnUiThread {
                     btnPair.isEnabled = true
-                    showPairingError(ex.message ?: "تعذّر ربط الجهاز بالخادم.")
+                    showPairingError(ex.message ?: "تعذّر الوصول لجهاز المشرف. تأكد أن الجهازين على نفس الواي فاي.")
                 }
             }
         }
     }
 
     private fun performUnlink() {
-        val server = prefs.serverUrl
+        val host = prefs.serverUrl
         val token = prefs.deviceToken
         executor.execute {
-            runCatching { ApiClient.unpairDevice(server, token) }
+            runCatching { ApiClient.unpairDevice(host, token) }
             prefs.clearPairing()
             runOnUiThread {
                 CallSyncService.stop(this)
+                showingAgentSetup = false
                 renderState()
                 Toast.makeText(this, "تم إلغاء الربط", Toast.LENGTH_SHORT).show()
             }
@@ -231,31 +317,43 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun renderState() {
-        if (prefs.isPaired) {
-            cardPairing.visibility = View.GONE
-            cardStatus.visibility = View.VISIBLE
+        when {
+            prefs.isPaired -> {
+                panelRolePicker.visibility = View.GONE
+                cardPairing.visibility = View.GONE
+                cardStatus.visibility = View.VISIBLE
 
-            if (prefs.syncPaused) {
-                textStatusBadge.text = "متوقفة مؤقتاً"
-                textStatusBadge.setTextColor(ContextCompat.getColor(this, R.color.amber))
-                textStatusBadge.setBackgroundColor(0xFFFEF3E2.toInt())
-                btnTogglePause.setText(R.string.btn_resume)
-                btnSyncNow.isEnabled = false
-            } else {
-                textStatusBadge.text = "مزامنة نشطة"
-                textStatusBadge.setTextColor(ContextCompat.getColor(this, R.color.primary))
-                textStatusBadge.setBackgroundColor(0xFFEBF7F2.toInt())
-                btnTogglePause.setText(R.string.btn_pause)
-                btnSyncNow.isEnabled = true
+                if (prefs.syncPaused) {
+                    textStatusBadge.text = "متوقفة مؤقتاً"
+                    textStatusBadge.setTextColor(ContextCompat.getColor(this, R.color.amber))
+                    textStatusBadge.setBackgroundColor(0xFFFEF3E2.toInt())
+                    btnTogglePause.setText(R.string.btn_resume)
+                    btnSyncNow.isEnabled = false
+                } else {
+                    textStatusBadge.text = "مزامنة محلية نشطة"
+                    textStatusBadge.setTextColor(ContextCompat.getColor(this, R.color.primary))
+                    textStatusBadge.setBackgroundColor(0xFFEBF7F2.toInt())
+                    btnTogglePause.setText(R.string.btn_pause)
+                    btnSyncNow.isEnabled = true
+                }
+
+                textDeviceName.text = prefs.deviceName
+                textServerInfo.text = "متصل محلياً: ${prefs.serverUrl.removePrefix("http://")}"
+                textSyncSummary.text =
+                    "إجمالي المكالمات المرسلة: ${prefs.totalSyncedCount}\n${prefs.lastSyncLabel}"
             }
 
-            textDeviceName.text = prefs.deviceName
-            textServerInfo.text = prefs.serverUrl
-            textSyncSummary.text =
-                "إجمالي المكالمات المرسلة: ${prefs.totalSyncedCount}\n${prefs.lastSyncLabel}"
-        } else {
-            cardPairing.visibility = View.VISIBLE
-            cardStatus.visibility = View.GONE
+            showingAgentSetup -> {
+                panelRolePicker.visibility = View.GONE
+                cardPairing.visibility = View.VISIBLE
+                cardStatus.visibility = View.GONE
+            }
+
+            else -> {
+                panelRolePicker.visibility = View.VISIBLE
+                cardPairing.visibility = View.GONE
+                cardStatus.visibility = View.GONE
+            }
         }
     }
 }

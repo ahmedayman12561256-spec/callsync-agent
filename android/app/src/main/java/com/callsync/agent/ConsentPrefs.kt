@@ -3,17 +3,18 @@ package com.callsync.agent
 import android.content.Context
 
 /**
- * Stores pairing credentials, explicit consent state, and last sync watermark.
- *
- * Production hardening note: encrypt token storage using Android Keystore /
- * EncryptedSharedPreferences before distributing to end users.
+ * Stores role choice, pairing state, consent status, and Keystore-encrypted device token.
  */
 class ConsentPrefs(context: Context) {
     private val prefs = context.getSharedPreferences("callsync_prefs", Context.MODE_PRIVATE)
 
+    var role: String
+        get() = prefs.getString(KEY_ROLE, "").orEmpty()
+        set(value) = prefs.edit().putString(KEY_ROLE, value).apply()
+
     var serverUrl: String
-        get() = prefs.getString(KEY_SERVER_URL, "http://10.0.2.2:8000").orEmpty()
-        set(value) = prefs.edit().putString(KEY_SERVER_URL, value.trimEnd('/')).apply()
+        get() = prefs.getString(KEY_SERVER_URL, "").orEmpty()
+        set(value) = prefs.edit().putString(KEY_SERVER_URL, value.trim().trimEnd('/')).apply()
 
     var deviceId: Int
         get() = prefs.getInt(KEY_DEVICE_ID, -1)
@@ -24,8 +25,11 @@ class ConsentPrefs(context: Context) {
         set(value) = prefs.edit().putString(KEY_DEVICE_NAME, value).apply()
 
     var deviceToken: String
-        get() = prefs.getString(KEY_DEVICE_TOKEN, "").orEmpty()
-        set(value) = prefs.edit().putString(KEY_DEVICE_TOKEN, value).apply()
+        get() = SecureStore.decrypt(prefs.getString(KEY_DEVICE_TOKEN_ENC, null))
+        set(value) {
+            val encoded = if (value.isBlank()) "" else runCatching { SecureStore.encrypt(value) }.getOrDefault("")
+            prefs.edit().putString(KEY_DEVICE_TOKEN_ENC, encoded).apply()
+        }
 
     var consentAccepted: Boolean
         get() = prefs.getBoolean(KEY_CONSENT_ACCEPTED, false)
@@ -51,39 +55,54 @@ class ConsentPrefs(context: Context) {
         get() = consentAccepted && deviceToken.isNotBlank() && serverUrl.isNotBlank()
 
     fun savePairing(
-        serverUrl: String,
+        hostUrl: String,
         deviceId: Int,
         deviceName: String,
         deviceToken: String
     ) {
+        val encrypted = SecureStore.encrypt(deviceToken)
         prefs.edit()
-            .putString(KEY_SERVER_URL, serverUrl.trimEnd('/'))
+            .putString(KEY_ROLE, ROLE_AGENT)
+            .putString(KEY_SERVER_URL, hostUrl.trim().trimEnd('/'))
             .putInt(KEY_DEVICE_ID, deviceId)
             .putString(KEY_DEVICE_NAME, deviceName)
-            .putString(KEY_DEVICE_TOKEN, deviceToken)
+            .putString(KEY_DEVICE_TOKEN_ENC, encrypted)
             .putBoolean(KEY_CONSENT_ACCEPTED, true)
             .putBoolean(KEY_SYNC_PAUSED, false)
-            // Start syncing calls from the time consent was granted (avoid grabbing old history unexpectedly).
             .putLong(KEY_LAST_CALL_MS, System.currentTimeMillis() - 60_000L)
             .putInt(KEY_TOTAL_SYNCED, 0)
-            .putString(KEY_LAST_SYNC_LABEL, "تم الربط الآن")
+            .putString(KEY_LAST_SYNC_LABEL, "تم الربط بنجاح على الشبكة المحلية")
             .apply()
     }
 
     fun clearPairing() {
-        val preservedUrl = serverUrl
-        prefs.edit().clear().putString(KEY_SERVER_URL, preservedUrl).apply()
+        prefs.edit()
+            .remove(KEY_DEVICE_ID)
+            .remove(KEY_DEVICE_NAME)
+            .remove(KEY_DEVICE_TOKEN_ENC)
+            .remove(KEY_CONSENT_ACCEPTED)
+            .remove(KEY_SYNC_PAUSED)
+            .remove(KEY_LAST_CALL_MS)
+            .remove(KEY_LAST_SYNC_LABEL)
+            .remove(KEY_TOTAL_SYNCED)
+            .remove(KEY_SERVER_URL)
+            .putString(KEY_ROLE, "")
+            .apply()
     }
 
-    private companion object {
-        const val KEY_SERVER_URL = "server_url"
-        const val KEY_DEVICE_ID = "device_id"
-        const val KEY_DEVICE_NAME = "device_name"
-        const val KEY_DEVICE_TOKEN = "device_token"
-        const val KEY_CONSENT_ACCEPTED = "consent_accepted"
-        const val KEY_SYNC_PAUSED = "sync_paused"
-        const val KEY_LAST_CALL_MS = "last_call_ms"
-        const val KEY_LAST_SYNC_LABEL = "last_sync_label"
-        const val KEY_TOTAL_SYNCED = "total_synced"
+    companion object {
+        const val ROLE_ADMIN = "admin"
+        const val ROLE_AGENT = "agent"
+
+        private const val KEY_ROLE = "app_role"
+        private const val KEY_SERVER_URL = "server_url"
+        private const val KEY_DEVICE_ID = "device_id"
+        private const val KEY_DEVICE_NAME = "device_name"
+        private const val KEY_DEVICE_TOKEN_ENC = "device_token_enc"
+        private const val KEY_CONSENT_ACCEPTED = "consent_accepted"
+        private const val KEY_SYNC_PAUSED = "sync_paused"
+        private const val KEY_LAST_CALL_MS = "last_call_ms"
+        private const val KEY_LAST_SYNC_LABEL = "last_sync_label"
+        private const val KEY_TOTAL_SYNCED = "total_synced"
     }
 }

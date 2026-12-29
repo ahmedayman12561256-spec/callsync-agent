@@ -1,20 +1,36 @@
 <resources>
-    <string name="app_name">CallSync — مزامنة بموافقة</string>
+    <string name="app_name">CallSync — ربط محلي</string>
+    <string name="role_title">اختر دور هذا الجهاز</string>
+    <string name="role_subtitle">يعمل مباشرةً بين جهازين على نفس الواي فاي أو نقطة الاتصال — بدون أي خادم أو إنترنت.</string>
+    <string name="role_admin_title">أنا المشرف (استقبال المكالمات)</string>
+    <string name="role_admin_desc">يعرض رمزاً من 6 أرقام لربط الجهاز الآخر، ويحفظ سجل المكالمات محلياً على هذا الهاتف فقط.</string>
+    <string name="role_agent_title">مشاركة مكالمات هذا الجهاز</string>
+    <string name="role_agent_desc">يبحث تلقائياً عن جهاز المشرف، ويرتبط بعد موافقتك الصريحة مع إشعار دائم ظاهر.</string>
+
     <string name="consent_title">ربط الجهاز بموافقة صريحة</string>
-    <string name="consent_subtitle">هذا التطبيق ظاهر بالكامل ويُظهر إشعاراً دائماً عند تفعيل المزامنة.</string>
-    <string name="consent_details">البيانات التي ستُرسل إلى لوحة التحكم:\n• رقم الهاتف والاسم المحفوظ إن وُجد\n• نوع المكالمة (واردة / صادرة / فائتة / مرفوضة)\n• مدة المكالمة وتوقيتها\n\nلا يتم تسجيل الصوت، ولا قراءة الرسائل، ولا تتبع الموقع.</string>
-    <string name="consent_checkbox">أوافق صراحةً على مشاركة سجل مكالمات هذا الجهاز مع الحساب المربوط، وأعلم أنه يمكنني إيقاف المزامنة أو إلغاء الربط في أي وقت.</string>
-    <string name="label_server_url">رابط الخادم (HTTPS للإنتاج، أو http://10.0.2.2:8000 للمحاكي)</string>
-    <string name="label_pairing_code">رمز الإقران المؤقت (مثال: ABCD-2345)</string>
+    <string name="consent_subtitle">البيانات تنتقل مباشرةً إلى جهاز المشرف على نفس الشبكة فقط (لا تُرسل إلى الإنترنت).</string>
+    <string name="consent_details">البيانات التي ستُشارك:\n• رقم الهاتف والاسم المحفوظ إن وُجد\n• نوع المكالمة (واردة / صادرة / فائتة / مرفوضة)\n• مدة المكالمة وتوقيتها\n\nلا يتم تسجيل الصوت، ولا قراءة الرسائل، ولا تتبع الموقع.</string>
+    <string name="consent_checkbox">أوافق صراحةً على مشاركة سجل مكالمات هذا الجهاز مع جهاز المشرف، وأعلم أنه يمكنني الإيقاف أو إلغاء الربط في أي وقت.</string>
+
+    <string name="label_pairing_code">رمز الإقران (6 أرقام من جهاز المشرف)</string>
     <string name="label_device_name">اسم هذا الجهاز</string>
+    <string name="label_manual_ip">عنوان جهاز المشرف (اختياري، مثال: 192.168.43.1:8765)</string>
     <string name="btn_pair">منح الصلاحيات وربط الجهاز</string>
     <string name="btn_sync_now">مزامنة الآن</string>
     <string name="btn_pause">إيقاف المزامنة مؤقتاً</string>
     <string name="btn_resume">استئناف المزامنة</string>
     <string name="btn_unlink">إلغاء الربط نهائياً</string>
+    <string name="btn_back_roles">رجوع لاختيار الدور</string>
+    <string name="btn_rescan">إعادة البحث</string>
+    <string name="btn_add_device">+ ربط جهاز جديد</string>
+    <string name="btn_stop_hosting">إيقاف الاستقبال</string>
+
     <string name="notif_channel_name">حالة مزامنة المكالمات</string>
     <string name="notif_title_active">مزامنة سجل المكالمات مفعّلة</string>
     <string name="notif_title_paused">مزامنة سجل المكالمات متوقفة مؤقتاً</string>
-    <string name="notif_text_active">يتم إرسال بيانات المكالمات فقط بعد موافقتك. يمكنك الإيقاف في أي وقت.</string>
+    <string name="notif_text_active">يتم إرسال بيانات المكالمات إلى جهاز المشرف على نفس الشبكة.</string>
     <string name="notif_text_paused">لن تُرسل أي مكالمات جديدة حتى تضغط استئناف.</string>
+
+    <string name="admin_notif_channel_name">لوحة CallSync المحلية</string>
+    <string name="admin_notif_title">استقبال المكالمات المحلي مفعّل</string>
 </resources>

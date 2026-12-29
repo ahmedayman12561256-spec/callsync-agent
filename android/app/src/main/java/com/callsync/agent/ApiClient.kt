@@ -1,5 +1,6 @@
 package com.callsync.agent
 
+import android.net.Uri
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedReader
@@ -19,30 +20,88 @@ data class UploadResult(
     val duplicates: Int
 )
 
+data class PairingCodeResult(
+    val id: Int,
+    val code: String,
+    val label: String,
+    val expiresAt: String
+)
+
+data class AdminStats(
+    val totalCalls: Int,
+    val incomingCalls: Int,
+    val outgoingCalls: Int,
+    val missedAndRejected: Int,
+    val activeDevices: Int,
+    val totalDurationSeconds: Int
+)
+
+data class DeviceInfo(
+    val id: Int,
+    val name: String,
+    val model: String,
+    val syncStatus: String,
+    val callCount: Int,
+    val consentAt: String,
+    val lastSeenAt: String,
+    val revokedAt: String?
+)
+
+data class CallLogEntry(
+    val id: Int,
+    val deviceName: String,
+    val phoneNumber: String,
+    val contactName: String?,
+    val direction: String,
+    val durationSeconds: Int,
+    val startedAt: String
+)
+
 class ApiException(val statusCode: Int, message: String) : Exception(message)
 
+/**
+ * Peer-to-peer REST client talking directly to the Admin phone on the same
+ * Wi-Fi / Hotspot network. Strictly blocks cleartext HTTP to public internet hosts.
+ */
 object ApiClient {
 
+    fun normalizeLanUrl(raw: String): String {
+        val trimmed = raw.trim().trimEnd('/')
+        val withScheme = if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
+            trimmed
+        } else {
+            val withPort = if (trimmed.contains(":")) trimmed else "$trimmed:${LocalServerService.DEFAULT_PORT}"
+            "http://$withPort"
+        }
+        val uri = runCatching { Uri.parse(withScheme) }.getOrNull()
+            ?: throw ApiException(0, "العنوان غير صالح.")
+        val scheme = uri.scheme?.lowercase().orEmpty()
+        val host = uri.host?.lowercase().orEmpty()
+        if (host.isBlank() || (scheme != "http" && scheme != "https")) {
+            throw ApiException(0, "أدخل عنوان جهاز المشرف (مثال: 192.168.43.1:8765).")
+        }
+        if (scheme == "http" && !NetworkUtils.isPrivateLanIp(host)) {
+            throw ApiException(0, "يُسمح فقط بالاتصال بأجهزة نفس شبكة الواي فاي أو نقطة الاتصال.")
+        }
+        return withScheme
+    }
+
     fun pairDevice(
-        serverUrl: String,
+        hostUrl: String,
         pairingCode: String,
         deviceName: String,
         deviceModel: String,
         androidVersion: String
     ): PairResult {
+        val base = normalizeLanUrl(hostUrl)
         val body = JSONObject().apply {
-            put("pairing_code", pairingCode.trim())
+            put("pairing_code", pairingCode.filter { it.isDigit() })
             put("device_name", deviceName.trim())
             put("device_model", deviceModel)
             put("android_version", androidVersion)
             put("consent_accepted", true)
         }
-        val response = request(
-            method = "POST",
-            url = "${serverUrl.trimEnd('/')}/api/devices/pair",
-            body = body,
-            token = null
-        )
+        val response = request("POST", "$base/api/devices/pair", body, null)
         return PairResult(
             deviceId = response.getInt("device_id"),
             deviceName = response.getString("device_name"),
@@ -51,10 +110,11 @@ object ApiClient {
     }
 
     fun uploadCalls(
-        serverUrl: String,
+        hostUrl: String,
         token: String,
         calls: List<CallRecord>
     ): UploadResult {
+        val base = normalizeLanUrl(hostUrl)
         val arr = JSONArray()
         for (c in calls) {
             arr.put(
@@ -70,35 +130,22 @@ object ApiClient {
                 }
             )
         }
-        val response = request(
-            method = "POST",
-            url = "${serverUrl.trimEnd('/')}/api/calls",
-            body = JSONObject().put("calls", arr),
-            token = token
-        )
+        val response = request("POST", "$base/api/calls", JSONObject().put("calls", arr), token)
         return UploadResult(
             inserted = response.optInt("inserted", 0),
             duplicates = response.optInt("duplicates", 0)
         )
     }
 
-    fun sendHeartbeat(serverUrl: String, token: String, paused: Boolean) {
+    fun sendHeartbeat(hostUrl: String, token: String, paused: Boolean) {
+        val base = normalizeLanUrl(hostUrl)
         val body = JSONObject().put("sync_status", if (paused) "paused" else "active")
-        request(
-            method = "POST",
-            url = "${serverUrl.trimEnd('/')}/api/devices/heartbeat",
-            body = body,
-            token = token
-        )
+        request("POST", "$base/api/devices/heartbeat", body, token)
     }
 
-    fun unpairDevice(serverUrl: String, token: String) {
-        request(
-            method = "POST",
-            url = "${serverUrl.trimEnd('/')}/api/devices/unpair",
-            body = JSONObject(),
-            token = token
-        )
+    fun unpairDevice(hostUrl: String, token: String) {
+        val base = normalizeLanUrl(hostUrl)
+        request("POST", "$base/api/devices/unpair", JSONObject(), token)
     }
 
     private fun request(
@@ -109,8 +156,8 @@ object ApiClient {
     ): JSONObject {
         val conn = (URL(url).openConnection() as HttpURLConnection).apply {
             requestMethod = method
-            connectTimeout = 10_000
-            readTimeout = 15_000
+            connectTimeout = 7_000
+            readTimeout = 10_000
             setRequestProperty("Accept", "application/json")
             setRequestProperty("Content-Type", "application/json; charset=utf-8")
             if (!token.isNullOrBlank()) {
@@ -137,7 +184,7 @@ object ApiClient {
                 }
             }.orEmpty()
 
-            val json = if (text.isNotBlank()) JSONObject(text) else JSONObject()
+            val json = if (text.isNotBlank()) runCatching { JSONObject(text) }.getOrDefault(JSONObject()) else JSONObject()
             if (code !in 200..299) {
                 val detail = json.optString("detail", "فشل الطلب (رمز $code)")
                 throw ApiException(code, detail)
