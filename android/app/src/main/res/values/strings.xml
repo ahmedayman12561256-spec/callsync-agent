@@ -1,0 +1,20 @@
+<resources>
+    <string name="app_name">CallSync — مزامنة بموافقة</string>
+    <string name="consent_title">ربط الجهاز بموافقة صريحة</string>
+    <string name="consent_subtitle">هذا التطبيق ظاهر بالكامل ويُظهر إشعاراً دائماً عند تفعيل المزامنة.</string>
+    <string name="consent_details">البيانات التي ستُرسل إلى لوحة التحكم:\n• رقم الهاتف والاسم المحفوظ إن وُجد\n• نوع المكالمة (واردة / صادرة / فائتة / مرفوضة)\n• مدة المكالمة وتوقيتها\n\nلا يتم تسجيل الصوت، ولا قراءة الرسائل، ولا تتبع الموقع.</string>
+    <string name="consent_checkbox">أوافق صراحةً على مشاركة سجل مكالمات هذا الجهاز مع الحساب المربوط، وأعلم أنه يمكنني إيقاف المزامنة أو إلغاء الربط في أي وقت.</string>
+    <string name="label_server_url">رابط الخادم (HTTPS للإنتاج، أو http://10.0.2.2:8000 للمحاكي)</string>
+    <string name="label_pairing_code">رمز الإقران المؤقت (مثال: ABCD-2345)</string>
+    <string name="label_device_name">اسم هذا الجهاز</string>
+    <string name="btn_pair">منح الصلاحيات وربط الجهاز</string>
+    <string name="btn_sync_now">مزامنة الآن</string>
+    <string name="btn_pause">إيقاف المزامنة مؤقتاً</string>
+    <string name="btn_resume">استئناف المزامنة</string>
+    <string name="btn_unlink">إلغاء الربط نهائياً</string>
+    <string name="notif_channel_name">حالة مزامنة المكالمات</string>
+    <string name="notif_title_active">مزامنة سجل المكالمات مفعّلة</string>
+    <string name="notif_title_paused">مزامنة سجل المكالمات متوقفة مؤقتاً</string>
+    <string name="notif_text_active">يتم إرسال بيانات المكالمات فقط بعد موافقتك. يمكنك الإيقاف في أي وقت.</string>
+    <string name="notif_text_paused">لن تُرسل أي مكالمات جديدة حتى تضغط استئناف.</string>
+</resources>

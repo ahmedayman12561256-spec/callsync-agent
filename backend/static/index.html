@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CallSync — لوحة متابعة المكالمات بموافقة صريحة</title>
+  <meta name="description" content="لوحة تحكم عربية لإدارة الأجهزة المربوطة بموافقة صريحة ومزامنة سجل المكالمات للشركات أو العائلة." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <!-- Login View -->
+  <main id="login-view" class="auth-shell hidden">
+    <section class="auth-card" aria-labelledby="auth-title">
+      <div class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/>
+        </svg>
+      </div>
+      <h1 id="auth-title">CallSync — لوحة الإدارة</h1>
+      <p class="auth-subtitle">نظام متابعة سجل المكالمات المربوطة بموافقة صريحة ورموز إقران مؤقتة.</p>
+
+      <form id="login-form" novalidate>
+        <label for="admin-password" class="field-label">كلمة مرور المسؤول</label>
+        <input
+          id="admin-password"
+          type="password"
+          class="text-input"
+          placeholder="أدخل كلمة المرور"
+          autocomplete="current-password"
+          required
+        />
+        <p id="login-error" class="form-error hidden" role="alert"></p>
+        <button id="login-submit" type="submit" class="btn btn-primary btn-block">
+          تسجيل الدخول
+        </button>
+      </form>
+
+      <p class="auth-hint">
+        في بيئة التجربة المحلية كلمة المرور الافتراضية هي <code>callsync-admin</code> ويمكن تغييرها عبر المتغير <code>CALLSYNC_ADMIN_PASSWORD</code>.
+      </p>
+    </section>
+  </main>
+
+  <!-- Authenticated Dashboard -->
+  <div id="app-view" class="app-shell hidden">
+    <aside class="sidebar" aria-label="التنقل الرئيسي">
+      <div class="sidebar-brand">
+        <div class="brand-mark brand-mark-sm" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/>
+          </svg>
+        </div>
+        <div>
+          <strong class="brand-name">CallSync</strong>
+          <span class="brand-tag">مزامنة بموافقة</span>
+        </div>
+      </div>
+
+      <nav class="nav-list">
+        <button id="nav-overview" class="nav-item active" data-tab="overview" type="button">
+          <span>سجل المكالمات</span>
+        </button>
+        <button id="nav-devices" class="nav-item" data-tab="devices" type="button">
+          <span>الأجهزة المربوطة</span>
+          <span id="sidebar-device-count" class="nav-badge">0</span>
+        </button>
+        <button id="nav-pairing" class="nav-item" data-tab="pairing" type="button">
+          <span>رموز الإقران</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="consent-note">
+          <strong>الشفافية والموافقة</strong>
+          <span>يتم ربط كل جهاز فقط بعد قبول المستخدم لشاشة الموافقة الصريحة وظهور إشعار دائم.</span>
+        </div>
+        <button id="logout-btn" class="btn btn-ghost btn-block" type="button">
+          تسجيل الخروج
+        </button>
+      </div>
+    </aside>
+
+    <main class="main-content">
+      <header class="topbar">
+        <div>
+          <h1 id="page-title" class="page-title">سجل المكالمات</h1>
+          <p id="page-subtitle" class="page-subtitle">متابعة لحظية لبيانات المكالمات المرسَلة من الأجهزة الموافِقة</p>
+        </div>
+        <div class="topbar-actions">
+          <button id="auto-refresh-btn" class="btn btn-secondary btn-sm" type="button" aria-pressed="true">
+            <span class="status-dot dot-active" id="auto-refresh-dot"></span>
+            <span id="auto-refresh-label">تحديث تلقائي: مفعّل</span>
+          </button>
+          <button id="open-pair-modal-btn" class="btn btn-primary btn-sm" type="button">
+            + إنشاء رمز إقران
+          </button>
+        </div>
+      </header>
+
+      <div id="default-pw-banner" class="alert-banner hidden" role="status">
+        <span>تنبيه أمان: أنت تستخدم كلمة المرور الافتراضية للتجربة المحلية. غيّر المتغير <code>CALLSYNC_ADMIN_PASSWORD</code> قبل النشر على الإنترنت.</span>
+      </div>
+
+      <!-- Summary Stats -->
+      <section class="stats-grid" aria-label="ملخص الإحصائيات">
+        <article class="stat-card">
+          <span class="stat-label">إجمالي المكالمات</span>
+          <strong id="stat-total-calls" class="stat-value">0</strong>
+          <span id="stat-duration" class="stat-meta">المدة الكلية: 0 دقيقة</span>
+        </article>
+        <article class="stat-card">
+          <span class="stat-label">مكالمات واردة</span>
+          <strong id="stat-incoming" class="stat-value text-emerald">0</strong>
+          <span class="stat-meta">تم الرد عليها</span>
+        </article>
+        <article class="stat-card">
+          <span class="stat-label">مكالمات صادرة</span>
+          <strong id="stat-outgoing" class="stat-value text-slate">0</strong>
+          <span class="stat-meta">من الأجهزة المربوطة</span>
+        </article>
+        <article class="stat-card">
+          <span class="stat-label">فائتة / مرفوضة</span>
+          <strong id="stat-missed" class="stat-value text-amber">0</strong>
+          <span id="stat-active-devices" class="stat-meta">الأجهزة النشطة: 0</span>
+        </article>
+      </section>
+
+      <!-- Tab: Overview / Call Logs -->
+      <section id="tab-overview" class="panel" aria-label="سجل المكالمات">
+        <div class="panel-toolbar">
+          <div class="filters-row">
+            <input
+              id="filter-search"
+              type="search"
+              class="text-input input-compact"
+              placeholder="ابحث بالرقم أو الاسم أو الجهاز..."
+              aria-label="بحث في سجل المكالمات"
+            />
+            <select id="filter-device" class="select-input input-compact" aria-label="تصفية حسب الجهاز">
+              <option value="">كل الأجهزة</option>
+            </select>
+            <select id="filter-direction" class="select-input input-compact" aria-label="تصفية حسب نوع المكالمة">
+              <option value="">كل الأنواع</option>
+              <option value="incoming">واردة</option>
+              <option value="outgoing">صادرة</option>
+              <option value="missed">فائتة</option>
+              <option value="rejected">مرفوضة</option>
+            </select>
+          </div>
+          <div class="toolbar-buttons">
+            <button id="refresh-btn" class="btn btn-secondary btn-sm" type="button">تحديث</button>
+            <button id="export-csv-btn" class="btn btn-secondary btn-sm" type="button">تصدير CSV</button>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>الرقم / الاسم</th>
+                <th>الجهاز</th>
+                <th>النوع</th>
+                <th>المدة</th>
+                <th>وقت المكالمة</th>
+              </tr>
+            </thead>
+            <tbody id="calls-tbody"></tbody>
+          </table>
+        </div>
+
+        <div id="calls-empty" class="empty-state hidden">
+          <h2>لا توجد مكالمات مسجلة بعد</h2>
+          <p>أنشئ رمز إقران واربط جهاز Android بتطبيق CallSync، أو حمّل بيانات تجريبية لاستكشاف الواجهة فوراً.</p>
+          <div class="empty-actions">
+            <button id="empty-pair-btn" class="btn btn-primary btn-sm" type="button">إنشاء رمز إقران</button>
+            <button id="seed-demo-btn" class="btn btn-secondary btn-sm" type="button">تحميل بيانات تجريبية</button>
+          </div>
+        </div>
+
+        <div id="pagination-bar" class="pagination-bar hidden">
+          <span id="pagination-info" class="pagination-info"></span>
+          <div class="pagination-btns">
+            <button id="prev-page-btn" class="btn btn-secondary btn-sm" type="button">السابق</button>
+            <button id="next-page-btn" class="btn btn-secondary btn-sm" type="button">التالي</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Tab: Devices -->
+      <section id="tab-devices" class="panel hidden" aria-label="الأجهزة المربوطة">
+        <div class="panel-toolbar">
+          <h2 class="panel-heading">إدارة الأجهزة وحالة الموافقة</h2>
+          <button id="refresh-devices-btn" class="btn btn-secondary btn-sm" type="button">تحديث القائمة</button>
+        </div>
+        <div id="devices-grid" class="devices-grid"></div>
+        <div id="devices-empty" class="empty-state hidden">
+          <h2>لا توجد أجهزة مربوطة</h2>
+          <p>لإضافة جهاز، أنشئ رمز إقران مؤقت ثم أدخله في تطبيق Android بعد موافقة صاحبه.</p>
+        </div>
+      </section>
+
+      <!-- Tab: Pairing Codes -->
+      <section id="tab-pairing" class="panel hidden" aria-label="رموز الإقران">
+        <div class="panel-toolbar">
+          <div>
+            <h2 class="panel-heading">رموز الإقران المؤقتة</h2>
+            <p class="panel-note">يُستخدم كل رمز مرة واحدة فقط وتنتهي صلاحيته خلال 15 دقيقة.</p>
+          </div>
+          <button id="pairing-tab-new-btn" class="btn btn-primary btn-sm" type="button">+ رمز جديد</button>
+        </div>
+        <div id="pairing-list" class="pairing-list"></div>
+        <div id="pairing-empty" class="empty-state hidden">
+          <h2>لا توجد رموز إقران نشطة حالياً</h2>
+          <p>اضغط على «رمز جديد» لإنشاء رمز لربط جهاز Android جديد بموافقة صاحبه.</p>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Pairing Code Modal -->
+  <dialog id="pair-modal" class="modal" aria-labelledby="pair-modal-title">
+    <form id="pair-form" class="modal-card" method="dialog">
+      <div class="modal-head">
+        <h2 id="pair-modal-title">إنشاء رمز إقران جديد</h2>
+        <button id="close-pair-modal" class="icon-btn" type="button" aria-label="إغلاق">×</button>
+      </div>
+      <div class="modal-body">
+        <label for="pairing-label-input" class="field-label">اسم وصفي للجهاز (مثال: هاتف المبيعات - أحمد)</label>
+        <input
+          id="pairing-label-input"
+          type="text"
+          class="text-input"
+          maxlength="80"
+          placeholder="أدخل اسم الموظف أو الجهاز"
+          required
+        />
+        <p class="field-help">يظل الرمز صالحاً لمدة 15 دقيقة ويُستخدم مرة واحدة فقط بعد قبول الموافقة الصريحة على الجهاز.</p>
+
+        <div id="generated-code-box" class="code-box hidden">
+          <span class="code-box-label">أدخل هذا الرمز في تطبيق CallSync على جهاز Android:</span>
+          <div class="code-display-row">
+            <code id="generated-code-value" class="code-value">----</code>
+            <button id="copy-code-btn" class="btn btn-secondary btn-sm" type="button">نسخ</button>
+          </div>
+          <span id="generated-code-expiry" class="code-expiry"></span>
+        </div>
+        <p id="pair-modal-error" class="form-error hidden" role="alert"></p>
+      </div>
+      <div class="modal-footer">
+        <button id="cancel-pair-btn" class="btn btn-secondary btn-sm" type="button">إغلاق</button>
+        <button id="submit-pair-btn" class="btn btn-primary btn-sm" type="submit">إنشاء الرمز</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Toast -->
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
